@@ -1,0 +1,34 @@
+server:
+    port: 8080
+
+spring:
+    application:
+        name: sorturlspring
+
+    data:
+        redis:
+            host: ${REDIS_HOST:localhost}
+            port: ${REDIS_PORT:6379}
+
+        kafka:
+            bootstrap-servers: ${KAFKA_BROKERS:localhost:9092}
+            producer:
+                key-serializer: org.apache.kafka.common.serialization.StringSerializer
+                value-serializer: org.apache.kafka.common.serialization.StringSerializer
+                acks: 1
+            consumer:
+                group-id: url-analytics-group
+                auto-offset-reset: latest
+                key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+                value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    mongodb:
+        uri: ${MONGO_URI:mongodb://localhost:27017/url_shortener}
+
+app:
+    base-url: ${BASE_URL:http://localhost:8080}
+    cache-ttl: ${CACHE_TTL:86400}
+    worker-id: ${WORKER_ID:1}
+    kafka-topic: ${KAFKA_TOPIC:url-clicks}
+    rate-limit:
+        capacity: 10
+        refill-seconds: 60

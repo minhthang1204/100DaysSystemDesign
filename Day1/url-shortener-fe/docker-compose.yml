@@ -1,0 +1,18 @@
+version: '3.9'
+
+# Chạy với Spring Boot BE:
+#   docker-compose up --build
+#
+# Chạy với NestJS BE:
+#   docker-compose -f docker-compose.yml -f docker-compose.nestjs.yml up --build
+
+services:
+  fe:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_API_URL:  ${API_URL:-http://localhost:8080}
+        NEXT_PUBLIC_BE_NAME:  ${BE_NAME:-Spring Boot}
+    ports:
+      - "4000:4000"
+    restart: unless-stopped
