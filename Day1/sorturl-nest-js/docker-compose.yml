@@ -2,23 +2,27 @@ version: '3.9'
 
 services:
 
-  # ── App ────────────────────────────────────────────────────────────────────
+  # ────────────────────────────────────────────────────────────────────────────
+  # App - NestJS
+  # ────────────────────────────────────────────────────────────────────────────
   app:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile
+
     ports:
       - "3000:3000"
+
+    env_file:
+      - .env
+
     environment:
-      PORT:          3000
-      MONGO_URI:     mongodb://mongo:27017/url_shortener
-      REDIS_HOST:    redis
-      REDIS_PORT:    6379
+      PORT: 3000
+      MONGO_URI: mongodb://mongo:27017/url_shortener
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
       KAFKA_BROKERS: kafka:9092
-      BASE_URL:      http://localhost:3000
-      WORKER_ID:     1
-      CACHE_TTL:     86400
-      KAFKA_TOPIC:   url-clicks
-      RATE_LIMIT_TTL: 60
-      RATE_LIMIT_MAX: 10
+
     depends_on:
       mongo:
         condition: service_healthy
@@ -26,69 +30,153 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+
     restart: on-failure
 
-  # ── MongoDB ────────────────────────────────────────────────────────────────
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # MongoDB
+  # ────────────────────────────────────────────────────────────────────────────
   mongo:
     image: mongo:7
+
     ports:
       - "27017:27017"
+
     volumes:
       - mongo_data:/data/db
+
     healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      test:
+        [
+          "CMD",
+          "mongosh",
+          "--eval",
+          "db.adminCommand('ping')"
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  # ── Redis ──────────────────────────────────────────────────────────────────
+    restart: unless-stopped
+
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Redis
+  # ────────────────────────────────────────────────────────────────────────────
   redis:
     image: redis:7-alpine
-    command: redis-server --appendonly yes --appendfsync everysec
+
+    command:
+      [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--appendfsync",
+        "everysec"
+      ]
+
     ports:
       - "6379:6379"
+
     volumes:
       - redis_data:/data
+
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test:
+        [
+          "CMD",
+          "redis-cli",
+          "ping"
+        ]
       interval: 10s
       timeout: 3s
       retries: 5
 
-  # ── Zookeeper ──────────────────────────────────────────────────────────────
+    restart: unless-stopped
+
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Zookeeper
+  # ────────────────────────────────────────────────────────────────────────────
   zookeeper:
     image: confluentinc/cp-zookeeper:7.5.0
+
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+
     ports:
       - "2181:2181"
+
     healthcheck:
-      test: ["CMD", "bash", "-c", "echo ruok | nc localhost 2181"]
+      test:
+        [
+          "CMD-SHELL",
+          "echo ruok | nc localhost 2181 | grep imok"
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  # ── Kafka ──────────────────────────────────────────────────────────────────
+    restart: unless-stopped
+
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Kafka
+  # ────────────────────────────────────────────────────────────────────────────
   kafka:
     image: confluentinc/cp-kafka:7.5.0
+
     depends_on:
       zookeeper:
         condition: service_healthy
+
     ports:
+      # Port cho application bên trong Docker
       - "9092:9092"
+
+      # Port nếu sau này muốn connect Kafka từ máy Mac
+      - "9093:9093"
+
     environment:
-      KAFKA_BROKER_ID:                        1
-      KAFKA_ZOOKEEPER_CONNECT:                zookeeper:2181
-      KAFKA_ADVERTISED_LISTENERS:             PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:9093
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP:   PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_BROKER_ID: 1
+
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+
+      # Kafka có 2 listener:
+      # INTERNAL -> container khác trong Docker network
+      # EXTERNAL -> máy host
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:9092,EXTERNAL://0.0.0.0:9093
+
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:9093
+
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE:        "true"
+
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+
     healthcheck:
-      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      test:
+        [
+          "CMD",
+          "kafka-broker-api-versions",
+          "--bootstrap-server",
+          "localhost:9092"
+        ]
       interval: 15s
       timeout: 10s
       retries: 5
 
+    restart: unless-stopped
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Volumes
+# ──────────────────────────────────────────────────────────────────────────────
 volumes:
   mongo_data:
   redis_data:

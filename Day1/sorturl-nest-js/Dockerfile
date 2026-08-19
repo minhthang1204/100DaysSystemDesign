@@ -1,23 +1,41 @@
-# ── Stage 1: Build ───────────────────────────────────────────────────────────
+# ──────────────────────────────────────────────────────────────────────────────
+# Stage 1: Build
+# ──────────────────────────────────────────────────────────────────────────────
 FROM node:20-alpine AS builder
+
 WORKDIR /app
 
-# Copy yarn.lock để tận dụng layer cache
-COPY package.json yarn.lock ./
-RUN yarn install --frozen-lockfile --silent
+# Copy dependency files
+COPY package.json package-lock.json ./
 
+# Install tất cả dependencies để build
+RUN npm ci
+
+# Copy source code
 COPY . .
-RUN yarn build
 
-# ── Stage 2: Runtime ──────────────────────────────────────────────────────────
-FROM node:20-alpine
+# Build NestJS
+RUN npm run build
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Stage 2: Production
+# ──────────────────────────────────────────────────────────────────────────────
+FROM node:20-alpine AS production
+
 WORKDIR /app
 
-COPY package.json yarn.lock ./
-RUN yarn install --production --frozen-lockfile --silent
+ENV NODE_ENV=production
 
+# Copy dependency files
+COPY package.json package-lock.json ./
+
+# Chỉ install production dependencies
+RUN npm ci --omit=dev
+
+# Copy compiled NestJS application
 COPY --from=builder /app/dist ./dist
 
 EXPOSE 3000
 
-CMD ["node", "dist/main"]
+CMD ["node", "dist/main.js"]
